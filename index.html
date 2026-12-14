@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>VOLARE 智慧雲端安全營運系統 v82</title>
+    <title>VOLARE 智慧雲端安全營運系統</title>
     <style>
         :root {
             --primary-color: #2c3e50;
@@ -947,7 +947,7 @@
 </div>
 
 <script>
-const APP_VERSION = "v84"; // 🎯 版本號只需改這一行，分頁標題與畫面標題列的小字會一起更新
+const APP_VERSION = "v87"; // 🎯 版本號只需改這一行，分頁標題與畫面標題列的小字會一起更新
 document.title = `VOLARE 智慧雲端安全營運系統 ${APP_VERSION}`; document.getElementById('appVersionTag').innerText = APP_VERSION;
 const CLOUD_DB_URL = "https://script.google.com/macros/s/AKfycbxQ6ftQdBt7kBiVNx9U-zRXiDG8i1FVn4gSnvYpdDD0GUjDAvh5892Sn43yJC3jMZBS/exec";
 
@@ -1133,10 +1133,20 @@ function preLoginSyncAndAttempt() {
     toggleLoginButtonState(true, "⌛ 正在安全驗證中..."); 
     setSyncIndicator('syncing');
     
+    // 🎯 v86：逾時中止改為相容寫法。部分預覽視窗／內嵌環境會替網頁轉送連線，無法傳遞 AbortSignal，
+    // 會出現「The object can not be cloned」。遇到這種情況自動改用不帶 signal 的連線＋計時逾時。
     let controller = new AbortController(); 
     let timeoutId = setTimeout(() => { controller.abort(); }, 20000); 
+    let loginFetch;
+    try { loginFetch = fetch(CLOUD_DB_URL, { signal: controller.signal }); } catch (e) { loginFetch = Promise.reject(e); }
+    loginFetch = loginFetch.catch(e => {
+        if (e && (e.name === 'DataCloneError' || /clon/i.test(String(e.message || e)))) {
+            return Promise.race([fetch(CLOUD_DB_URL), new Promise((_, rej) => setTimeout(() => rej(new Error('連線逾時，請檢查網路後再試一次')), 20000))]);
+        }
+        throw e;
+    });
     
-    fetch(CLOUD_DB_URL, { signal: controller.signal })
+    loginFetch
         .then(async res => {
             if (!res.ok) throw new Error(`HTTP 連線錯誤碼: ${res.status}`);
             let text = await res.text();
@@ -2408,7 +2418,7 @@ function openEditModal(type, id, itemDate) {
         body.innerHTML = `<div class="form-group"><label>項目名稱：</label><input type="text" value="${rec.program} - ${rec.type} (${itemDate})" disabled style="background:#eee;"></div><div class="form-group"><label>修正後張數：</label><input type="number" id="modTicketQty" value="${rec.qty}"></div><div class="form-group"><label>修正後單價 ($)：</label><input type="number" id="modTicketPrice" value="${rec.price}"></div><div class="form-group"><label>填寫人姓名 (必填)：</label><input type="text" id="modUser" placeholder="請填寫姓名"></div><div class="form-group"><label>變更理由與備註 (必填)：</label><input type="text" id="modReason" placeholder="請填寫成因"></div>`;
     } else {
         let rec = systemStorage[itemDate].goods.find(g => g.id === id);
-        body.innerHTML = `<div class="form-group"><label>商品名稱：</label><input type="text" value="${rec.name} (${itemDate})" disabled style="background:#eee;"></div><div class="form-group"><label>修正後數量：</label><input type="number" id="modGoodsQty" value="${rec.qty}"></div><div class="form-group"><label>修正後折扣：</label><select id="modGoodsDiscount">${buildModDiscountOptions(rec.discount)}</select></div><div class="form-group"><label>填寫人姓名 (必填)：</label><input type="text" id="modUser" placeholder="請填寫姓名"></div><div class="form-group"><label>變更理由與備註 (必填)：</label><input type="text" id="modReason" placeholder="請填寫成因"></div>`;
+        body.innerHTML = `<div class="form-group"><label>商品名稱：</label><input type="text" value="${rec.name} (${itemDate})" disabled style="background:#eee;"></div><div class="form-group"><label>更換商品（僅限同單價 $${rec.price}）：</label><select id="modGoodsBarcode">${buildSamePriceGoodsOptions(rec)}</select><div style="font-size:12px; color:#888; margin-top:3px;">用於「結帳時點錯、實際給出的是另一件同價商品」。不同單價的商品不能更換；營收金額不會改變，兩件商品的庫存會各自回正。</div></div><div class="form-group"><label>修正後數量：</label><input type="number" id="modGoodsQty" value="${rec.qty}"></div><div class="form-group"><label>修正後折扣：</label><select id="modGoodsDiscount">${buildModDiscountOptions(rec.discount)}</select></div><div class="form-group"><label>填寫人姓名 (必填)：</label><input type="text" id="modUser" placeholder="請填寫姓名"></div><div class="form-group"><label>變更理由與備註 (必填)：</label><input type="text" id="modReason" placeholder="請填寫成因"></div>`;
     }
     document.getElementById('auditModal').style.display = 'block';
 }
@@ -2440,11 +2450,28 @@ function deleteSingleRecord(type, id, itemDate) {
     });
 }
 
+// 🎯 v85：同價商品更換。選項＝該筆紀錄目前的商品＋所有「目前單價」與該筆紀錄存下的單價完全相同的其他商品
+function buildSamePriceGoodsOptions(rec) {
+    let opts = `<option value="${escHtml(rec.barcode)}" selected>${escHtml(rec.name)}（目前，不更換）</option>`;
+    getGoodsKeys().forEach(bc => { if (bc !== rec.barcode && goodsDatabase[bc].price === rec.price) opts += `<option value="${escHtml(bc)}">${escHtml(goodsDatabase[bc].name)}</option>`; });
+    return opts;
+}
+
 function submitModalEdit() {
     let t = currentEditTarget; let user = document.getElementById('modUser').value.trim(); let reason = document.getElementById('modReason').value.trim(); if(!user || !reason) { showMsg('【提醒】', "填寫人與理由為必填！"); return; }
     if (!canEditDate(t.date)) { showMsg('【提醒】', "🔒 此筆紀錄為歷史資料（非當日），僅限授權人員修改！"); return; }
     if (t.type === 'Ticket') { let rec = systemStorage[t.date].tickets.find(tk => tk.id === t.id); rec.qty = parseInt(document.getElementById('modTicketQty').value); rec.price = parseInt(document.getElementById('modTicketPrice').value); rec.amount = rec.qty * rec.price; rec.people = calculateTicketPeople(rec.type, rec.qty); rec.experienceCount = calculateRealExperienceCount(rec.type, rec.qty); rec.audit = { user: user, reason: reason, time: new Date().toLocaleTimeString() }; rec.lastModified = Date.now(); } 
-    else { let rec = systemStorage[t.date].goods.find(g => g.id === t.id); rec.qty = parseInt(document.getElementById('modGoodsQty').value); rec.discount = parseFloat(document.getElementById('modGoodsDiscount').value); rec.audit = { user: user, reason: reason, time: new Date().toLocaleTimeString() }; rec.lastModified = Date.now(); }
+    else {
+        let rec = systemStorage[t.date].goods.find(g => g.id === t.id);
+        let newBc = document.getElementById('modGoodsBarcode').value; let swapNote = '';
+        if (newBc !== rec.barcode) { // 更換商品：只允許同單價，再次驗證避免繞過選單
+            if (!goodsDatabase[newBc] || goodsDatabase[newBc].price !== rec.price) { showMsg('【提醒】', "只能更換成「單價相同」的商品！"); return; }
+            swapNote = `（更換商品：${rec.name} → ${goodsDatabase[newBc].name}）`;
+            pushLog(`更換歷史商品：${t.date} ${rec.name} → ${goodsDatabase[newBc].name}（單價 $${rec.price}），理由：${reason}`);
+            rec.barcode = newBc; rec.name = goodsDatabase[newBc].name;
+        }
+        rec.qty = parseInt(document.getElementById('modGoodsQty').value); rec.discount = parseFloat(document.getElementById('modGoodsDiscount').value); rec.audit = { user: user, reason: reason + swapNote, time: new Date().toLocaleTimeString() }; rec.lastModified = Date.now();
+    }
     closeModal('auditModal'); saveAndRender();
 }
 
