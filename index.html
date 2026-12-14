@@ -947,7 +947,7 @@
 </div>
 
 <script>
-const APP_VERSION = "v87"; // 🎯 版本號只需改這一行，分頁標題與畫面標題列的小字會一起更新
+const APP_VERSION = "v88"; // 🎯 版本號只需改這一行，分頁標題與畫面標題列的小字會一起更新
 document.title = `VOLARE 智慧雲端安全營運系統 ${APP_VERSION}`; document.getElementById('appVersionTag').innerText = APP_VERSION;
 const CLOUD_DB_URL = "https://script.google.com/macros/s/AKfycbxQ6ftQdBt7kBiVNx9U-zRXiDG8i1FVn4gSnvYpdDD0GUjDAvh5892Sn43yJC3jMZBS/exec";
 
@@ -2374,7 +2374,7 @@ function loadDateData() {
                 systemStorage[date].tickets.forEach(item => {
                     let peopleCount = item.people !== undefined ? item.people : calculateTicketPeople(item.type, item.qty); let clockHtml = item.timestamp ? `<span style="color:#7f8c8d; font-family:monospace;">[${item.timestamp}]</span>` : `<span style="color:#cbd5e0;">--</span>`;
                     let vendorName = (item.memberId === "--" || !vendorDatabase[item.memberId]) ? "無" : `${item.memberId} [${vendorDatabase[item.memberId]}]`;
-                    let auditLogHtml = item.audit ? `<tr><td colspan="10"><div class="audit-inline-log">🚨 【修改說明】填寫人：<strong>${item.audit.user}</strong> | 理由：${item.audit.reason} (${item.audit.time})</div></td></tr>` : '';
+                    let auditLogHtml = auditRowsHtml(item, 10);
                     ticketBody.innerHTML += `<tr ${item.audit ? 'class="modified-row"':''}><td>${clockHtml}</td><td>${item.program}</td><td>${item.time}</td><td>${item.type}</td><td>$ ${item.price}</td><td>${item.qty} 張</td><td><strong>$ ${item.amount.toLocaleString()}</strong></td><td>${peopleCount} 人次</td><td style="color:#2b6cb0; font-weight:bold;">${vendorName}</td><td><button class="btn-sm" onclick="openEditModal('Ticket', '${item.id}', '${date}')">✍️ 修改</button>${currentOperatorName === 'amy_chung@brogentglobal.com' ? `<button class="btn-sm btn-accent" style="margin-top:4px;" onclick="deleteSingleRecord('Ticket', '${item.id}', '${date}')">🗑️ 刪除</button>` : ''}</td></tr>${auditLogHtml}`;
                 });
             }
@@ -2382,7 +2382,7 @@ function loadDateData() {
                 systemStorage[date].goods.forEach(item => {
                     let subtotal = item.qty < 0 ? Math.round(item.price * Math.abs(item.qty) * item.discount) : 0; let clockHtml = item.timestamp ? `<span style="color:#7f8c8d; font-family:monospace;">[${item.timestamp}]</span>` : `<span style="color:#cbd5e0;">--</span>`;
                     let vendorName = (item.memberId === "--" || !vendorDatabase[item.memberId]) ? "無" : `${item.memberId} [${vendorDatabase[item.memberId]}]`; let authText = item.discount !== 1.0 ? `原因:${item.discountReason} (人:${item.discountAuthUser})` : '--';
-                    let auditLogHtml = item.audit ? `<tr><td colspan="11"><div class="audit-inline-log">🚨 【修改說明】填寫人：<strong>${item.audit.user}</strong> | 理由：${item.audit.reason}</div></td></tr>` : '';
+                    let auditLogHtml = auditRowsHtml(item, 11);
                     goodsBody.innerHTML += `<tr ${item.audit ? 'class="modified-row"':''}><td>${clockHtml}</td><td>${item.barcode}</td><td>${item.name}</td><td>${item.qty < 0 ? "<span style='color:red;'>🔴 售出</span>":"<span style='color:green;'>🟢 進貨</span>"}</td><td>$ ${item.price}</td><td>${item.qty}</td><td>${item.discount}</td><td><strong>$ ${subtotal.toLocaleString()}</strong></td><td style="color:#2b6cb0; font-weight:bold;">${vendorName}</td><td style="color:#8a6d3b; font-size:11px;">${authText}</td><td><button class="btn-sm btn-accent" onclick="openEditModal('Goods', '${item.id}', '${date}')">✍️ 修改</button>${currentOperatorName === 'amy_chung@brogentglobal.com' ? `<button class="btn-sm btn-accent" style="margin-top:4px; background:#7f1d1d;" onclick="deleteSingleRecord('Goods', '${item.id}', '${date}')">🗑️ 刪除</button>` : ''}</td></tr>${auditLogHtml}`;
                 });
             }
@@ -2418,7 +2418,7 @@ function openEditModal(type, id, itemDate) {
         body.innerHTML = `<div class="form-group"><label>項目名稱：</label><input type="text" value="${rec.program} - ${rec.type} (${itemDate})" disabled style="background:#eee;"></div><div class="form-group"><label>修正後張數：</label><input type="number" id="modTicketQty" value="${rec.qty}"></div><div class="form-group"><label>修正後單價 ($)：</label><input type="number" id="modTicketPrice" value="${rec.price}"></div><div class="form-group"><label>填寫人姓名 (必填)：</label><input type="text" id="modUser" placeholder="請填寫姓名"></div><div class="form-group"><label>變更理由與備註 (必填)：</label><input type="text" id="modReason" placeholder="請填寫成因"></div>`;
     } else {
         let rec = systemStorage[itemDate].goods.find(g => g.id === id);
-        body.innerHTML = `<div class="form-group"><label>商品名稱：</label><input type="text" value="${rec.name} (${itemDate})" disabled style="background:#eee;"></div><div class="form-group"><label>更換商品（僅限同單價 $${rec.price}）：</label><select id="modGoodsBarcode">${buildSamePriceGoodsOptions(rec)}</select><div style="font-size:12px; color:#888; margin-top:3px;">用於「結帳時點錯、實際給出的是另一件同價商品」。不同單價的商品不能更換；營收金額不會改變，兩件商品的庫存會各自回正。</div></div><div class="form-group"><label>修正後數量：</label><input type="number" id="modGoodsQty" value="${rec.qty}"></div><div class="form-group"><label>修正後折扣：</label><select id="modGoodsDiscount">${buildModDiscountOptions(rec.discount)}</select></div><div class="form-group"><label>填寫人姓名 (必填)：</label><input type="text" id="modUser" placeholder="請填寫姓名"></div><div class="form-group"><label>變更理由與備註 (必填)：</label><input type="text" id="modReason" placeholder="請填寫成因"></div>`;
+        body.innerHTML = `<div class="form-group"><label>商品名稱：</label><input type="text" value="${rec.name} (${itemDate})" disabled style="background:#eee;"></div><div class="form-group"><label>${rec.qty < 0 ? `更換商品（僅限同單價 $${rec.price}）` : '更換商品（進貨紀錄不限單價）'}：</label><select id="modGoodsBarcode" data-orig="${escHtml(rec.barcode)}" onchange="onModGoodsSwapChange()">${buildSamePriceGoodsOptions(rec)}</select><div style="font-size:12px; color:#888; margin-top:3px;">${rec.qty < 0 ? '用於「結帳時點錯、實際給出的是另一件同價商品」。不同單價的商品不能更換；營收金額不會改變，兩件商品的庫存會各自回正。' : '用於「進貨登記錯商品」，兩件商品的庫存會各自回正。'}</div><div id="modSwapLockHint" style="display:none; font-size:12px; color:#b45309; background:#fff7ed; padding:5px 8px; border-radius:4px; margin-top:4px;">🔒 更換商品時，數量與折扣會鎖定（避免動到營收）。如需同時修改數量或折扣，請先完成這次更換，再另外修改一次。</div></div><div class="form-group"><label>修正後數量：</label><input type="number" id="modGoodsQty" value="${rec.qty}" data-orig="${rec.qty}"></div><div class="form-group"><label>修正後折扣：</label><select id="modGoodsDiscount" data-orig="${normalizeDiscountKey(rec.discount) === '1' ? '1.0' : normalizeDiscountKey(rec.discount)}">${buildModDiscountOptions(rec.discount)}</select></div><div class="form-group"><label>填寫人姓名 (必填)：</label><input type="text" id="modUser" placeholder="請填寫姓名"></div><div class="form-group"><label>變更理由與備註 (必填)：</label><input type="text" id="modReason" placeholder="請填寫成因"></div>`;
     }
     document.getElementById('auditModal').style.display = 'block';
 }
@@ -2450,27 +2450,67 @@ function deleteSingleRecord(type, id, itemDate) {
     });
 }
 
+// 🎯 v88：修改歷史。每次修改「新增一筆」到 rec.auditLog，不再覆蓋；rec.audit 保留最新一筆，相容舊版畫面與報表。
+function nowStamp() { let d = new Date(); const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; }
+function pushAudit(rec, user, reason, changes) {
+    if (!Array.isArray(rec.auditLog)) rec.auditLog = [];
+    // 舊版（v87 以前）留下的單筆 audit：尚未進入歷史清單，或舊版裝置在歷史之後又改過一次，都先收進歷史再新增
+    if (rec.audit) { let last = rec.auditLog[rec.auditLog.length - 1]; if (!last || last.time !== rec.audit.time || last.reason !== rec.audit.reason) rec.auditLog.push({ user: rec.audit.user, reason: rec.audit.reason, time: rec.audit.time || '', by: rec.audit.by || '', changes: rec.audit.changes || '（舊版紀錄，未記錄前後數值）' }); }
+    let entry = { user: user, reason: reason, time: nowStamp(), by: currentOperatorName, changes: changes.length ? changes.join('；') : '（未變更欄位）' };
+    rec.auditLog.push(entry); rec.audit = entry;
+}
+function auditHistory(rec) { return Array.isArray(rec.auditLog) && rec.auditLog.length ? rec.auditLog : (rec.audit ? [rec.audit] : []); }
+function auditRowsHtml(rec, colspan) {
+    let h = auditHistory(rec); if (!h.length) return '';
+    let lines = h.map((e, i) => `<div class="audit-inline-log">🚨 【修改說明${h.length > 1 ? ' ' + (i + 1) + '/' + h.length : ''}】填寫人：<strong>${escHtml(e.user || '')}</strong>${e.by ? '（帳號：' + escHtml(e.by) + '）' : ''} | 理由：${escHtml(e.reason || '')}${e.changes ? ' | 內容：' + escHtml(e.changes) : ''}${e.time ? ' (' + escHtml(e.time) + ')' : ''}</div>`).join('');
+    return `<tr><td colspan="${colspan}">${lines}</td></tr>`;
+}
+function auditCsvText(rec) {
+    let h = auditHistory(rec); if (!h.length) return '無異動';
+    return h.map((e, i) => `#${i + 1} 填寫人:${e.user} 帳號:${e.by || '--'} 理由:${e.reason} 內容:${e.changes || '--'} 時間:${e.time || '--'}`).join(' ／ ').replace(/[,\r\n]/g, '，');
+}
+function onModGoodsSwapChange() {
+    let sel = document.getElementById('modGoodsBarcode'); let swapped = sel.value !== sel.getAttribute('data-orig');
+    let q = document.getElementById('modGoodsQty'), d = document.getElementById('modGoodsDiscount');
+    if (swapped) { q.value = q.getAttribute('data-orig'); d.value = d.getAttribute('data-orig'); }
+    q.disabled = swapped; d.disabled = swapped;
+    document.getElementById('modSwapLockHint').style.display = swapped ? 'block' : 'none';
+}
+
 // 🎯 v85：同價商品更換。選項＝該筆紀錄目前的商品＋所有「目前單價」與該筆紀錄存下的單價完全相同的其他商品
 function buildSamePriceGoodsOptions(rec) {
     let opts = `<option value="${escHtml(rec.barcode)}" selected>${escHtml(rec.name)}（目前，不更換）</option>`;
-    getGoodsKeys().forEach(bc => { if (bc !== rec.barcode && goodsDatabase[bc].price === rec.price) opts += `<option value="${escHtml(bc)}">${escHtml(goodsDatabase[bc].name)}</option>`; });
+    getGoodsKeys().forEach(bc => { if (bc !== rec.barcode && (rec.qty >= 0 || goodsDatabase[bc].price === rec.price)) opts += `<option value="${escHtml(bc)}">${escHtml(goodsDatabase[bc].name)}</option>`; });
     return opts;
 }
 
 function submitModalEdit() {
     let t = currentEditTarget; let user = document.getElementById('modUser').value.trim(); let reason = document.getElementById('modReason').value.trim(); if(!user || !reason) { showMsg('【提醒】', "填寫人與理由為必填！"); return; }
     if (!canEditDate(t.date)) { showMsg('【提醒】', "🔒 此筆紀錄為歷史資料（非當日），僅限授權人員修改！"); return; }
-    if (t.type === 'Ticket') { let rec = systemStorage[t.date].tickets.find(tk => tk.id === t.id); rec.qty = parseInt(document.getElementById('modTicketQty').value); rec.price = parseInt(document.getElementById('modTicketPrice').value); rec.amount = rec.qty * rec.price; rec.people = calculateTicketPeople(rec.type, rec.qty); rec.experienceCount = calculateRealExperienceCount(rec.type, rec.qty); rec.audit = { user: user, reason: reason, time: new Date().toLocaleTimeString() }; rec.lastModified = Date.now(); } 
-    else {
+    if (t.type === 'Ticket') {
+        let rec = systemStorage[t.date].tickets.find(tk => tk.id === t.id);
+        let nq = parseInt(document.getElementById('modTicketQty').value), np = parseInt(document.getElementById('modTicketPrice').value);
+        if (isNaN(nq) || isNaN(np)) { showMsg('【提醒】', "請輸入正確的張數與單價！"); return; }
+        let changes = []; if (nq !== rec.qty) changes.push(`張數 ${rec.qty} → ${nq}`); if (np !== rec.price) changes.push(`單價 ${rec.price} → ${np}`);
+        rec.qty = nq; rec.price = np; rec.amount = rec.qty * rec.price; rec.people = calculateTicketPeople(rec.type, rec.qty); rec.experienceCount = calculateRealExperienceCount(rec.type, rec.qty);
+        pushAudit(rec, user, reason, changes); rec.lastModified = Date.now();
+    } else {
         let rec = systemStorage[t.date].goods.find(g => g.id === t.id);
-        let newBc = document.getElementById('modGoodsBarcode').value; let swapNote = '';
-        if (newBc !== rec.barcode) { // 更換商品：只允許同單價，再次驗證避免繞過選單
-            if (!goodsDatabase[newBc] || goodsDatabase[newBc].price !== rec.price) { showMsg('【提醒】', "只能更換成「單價相同」的商品！"); return; }
-            swapNote = `（更換商品：${rec.name} → ${goodsDatabase[newBc].name}）`;
+        let newBc = document.getElementById('modGoodsBarcode').value;
+        let nq = parseInt(document.getElementById('modGoodsQty').value), nd = parseFloat(document.getElementById('modGoodsDiscount').value);
+        if (isNaN(nq) || isNaN(nd)) { showMsg('【提醒】', "請輸入正確的數量與折扣！"); return; }
+        let changes = [];
+        if (newBc !== rec.barcode) { // 更換商品：售出紀錄只允許同單價；數量與折扣必須維持原值（程式端再次驗證，避免繞過畫面鎖定）
+            if (!goodsDatabase[newBc]) { showMsg('【提醒】', "找不到要更換的商品！"); return; }
+            if (rec.qty < 0 && goodsDatabase[newBc].price !== rec.price) { showMsg('【提醒】', "售出紀錄只能更換成「單價相同」的商品！"); return; }
+            if (nq !== rec.qty || Math.abs(nd - rec.discount) > 1e-9) { showMsg('【提醒】', "更換商品時不能同時修改數量或折扣，請先完成更換，再另外修改一次。"); return; }
+            changes.push(`商品 ${rec.name} → ${goodsDatabase[newBc].name}`);
             pushLog(`更換歷史商品：${t.date} ${rec.name} → ${goodsDatabase[newBc].name}（單價 $${rec.price}），理由：${reason}`);
-            rec.barcode = newBc; rec.name = goodsDatabase[newBc].name;
+            rec.barcode = newBc; rec.name = goodsDatabase[newBc].name; if (rec.qty >= 0) rec.price = goodsDatabase[newBc].price;
         }
-        rec.qty = parseInt(document.getElementById('modGoodsQty').value); rec.discount = parseFloat(document.getElementById('modGoodsDiscount').value); rec.audit = { user: user, reason: reason + swapNote, time: new Date().toLocaleTimeString() }; rec.lastModified = Date.now();
+        if (nq !== rec.qty) changes.push(`數量 ${rec.qty} → ${nq}`);
+        if (Math.abs(nd - rec.discount) > 1e-9) changes.push(`折扣 ${rec.discount} → ${nd}`);
+        rec.qty = nq; rec.discount = nd; pushAudit(rec, user, reason, changes); rec.lastModified = Date.now();
     }
     closeModal('auditModal'); saveAndRender();
 }
@@ -2562,7 +2602,7 @@ function exportRangeData() {
     if(!start || !end || start > end) { showMsg('【提醒】', "請選取正確的日期導出區間！"); return; }
     let csvContent = "\uFEFF"; csvContent += `VOLARE 營運智慧整合區間報表,查詢區間:,${start} 至 ${end}\n\n=== 🎫 票券銷售累計明細 ===\n營業日期,輸入時間,影片節目,場次時間,票券種類,單價,銷售張數,營業總額,計算人次,會員編號/廠商代碼,內部審計簽核\n`;
     let allDates = Object.keys(systemStorage).sort();
-    allDates.forEach(d => { if(d >= start && d <= end && systemStorage[d] && systemStorage[d].tickets) { systemStorage[d].tickets.forEach(x => { csvContent += `${d},${x.timestamp || '--'},${x.program},${x.time},${x.type},${x.price},${x.qty},${x.amount},${x.people !== undefined ? x.people : calculateTicketPeople(x.type, x.qty)},${x.memberId || '--'},${x.audit ? `填寫人:${x.audit.user} 原因:${x.audit.reason}` : '無異動'}\n`; }); } });
+    allDates.forEach(d => { if(d >= start && d <= end && systemStorage[d] && systemStorage[d].tickets) { systemStorage[d].tickets.forEach(x => { csvContent += `${d},${x.timestamp || '--'},${x.program},${x.time},${x.type},${x.price},${x.qty},${x.amount},${x.people !== undefined ? x.people : calculateTicketPeople(x.type, x.qty)},${x.memberId || '--'},${auditCsvText(x)}\n`; }); } });
     // 🎯 顧客樣態紀錄獨立成表，欄位拆開方便 Excel 篩選與樞紐分析（只列出有填寫過問卷的票券，略過的不會出現在此表）
     csvContent += "\n=== 📋 顧客樣態紀錄明細 ===\n營業日期,輸入時間,影片節目,場次時間,票券種類,張數,顧客組成,孩童年齡層,體驗目的,購票者目測年齡\n";
     allDates.forEach(d => { if(d >= start && d <= end && systemStorage[d] && systemStorage[d].tickets) { systemStorage[d].tickets.forEach(x => { if (x.customerProfile) { let childAges = (x.customerProfile.childAgeGroups && x.customerProfile.childAgeGroups.length > 0) ? x.customerProfile.childAgeGroups.join('、') : ''; csvContent += `${d},${x.timestamp || '--'},${x.program},${x.time},${x.type},${x.qty},${x.customerProfile.composition || ''},${childAges},${x.customerProfile.purpose || ''},${x.customerProfile.ageRange || ''}\n`; } }); } });
@@ -2592,7 +2632,7 @@ function exportRangeData() {
     let allComps = new Set([...Object.keys(weekdayStats), ...Object.keys(weekendStats)]);
     allComps.forEach(c => { let wd = weekdayStats[c] || 0; let we = weekendStats[c] || 0; let wdRatio = weekdayTotal > 0 ? (wd / weekdayTotal * 100).toFixed(1) + '%' : '0%'; let weRatio = weekendTotal > 0 ? (we / weekendTotal * 100).toFixed(1) + '%' : '0%'; csvContent += `${c},${wd},${wdRatio},${we},${weRatio}\n`; });
     csvContent += "\n=== 🛍️ 周邊商品銷售流水變動明細 ===\n營業日期,輸入時間,國際條碼,商品品名,變動類型,固定單價,變動數量,使用折扣,實收總價,會員編號/廠商代碼,特殊折扣說明與填寫人,內部審計改單簽核\n";
-    allDates.forEach(d => { if(d >= start && d <= end && systemStorage[d] && systemStorage[d].goods) { systemStorage[d].goods.forEach(g => { let subtotal = g.qty < 0 ? Math.round(g.price * Math.abs(g.qty) * g.discount) : 0; csvContent += `${d},${g.timestamp || '--'},${g.barcode},${g.name},${g.qty < 0 ? "售出" : "進貨"},${g.price},${g.qty},${g.discount},${subtotal},${g.memberId || '--'},${g.discount !== 1.0 ? `原因:${g.discountReason} 簽名:${g.discountAuthUser}` : '無折扣'},${g.audit ? `填寫人:${g.audit.user} 理由:${g.audit.reason}` : '無異動'}\n`; }); } });
+    allDates.forEach(d => { if(d >= start && d <= end && systemStorage[d] && systemStorage[d].goods) { systemStorage[d].goods.forEach(g => { let subtotal = g.qty < 0 ? Math.round(g.price * Math.abs(g.qty) * g.discount) : 0; csvContent += `${d},${g.timestamp || '--'},${g.barcode},${g.name},${g.qty < 0 ? "售出" : "進貨"},${g.price},${g.qty},${g.discount},${subtotal},${g.memberId || '--'},${g.discount !== 1.0 ? `原因:${g.discountReason} 簽名:${g.discountAuthUser}` : '無折扣'},${auditCsvText(g)}\n`; }); } });
     csvContent += "\n=== 📊 每日營業加總日報 ===\n營運日期,票務總收入,總售出人次,周邊總淨營收,當日總營業額\n";
     allDates.forEach(d => { if(d >= start && d <= end && systemStorage[d]) { let dT = 0, dP = 0, dG = 0; if(systemStorage[d].tickets) systemStorage[d].tickets.forEach(x => { dT += x.amount; dP += (x.people !== undefined ? x.people : calculateTicketPeople(x.type, x.qty)); }); if(systemStorage[d].goods) systemStorage[d].goods.forEach(y => { if(y.qty < 0) dG += Math.round(y.price * Math.abs(y.qty) * y.discount); }); csvContent += `${d},${dT},${dP},${dG},${dT + dG}\n`; } });
     csvContent += "\n=== 📦 周邊商品截止此區間總匯盤點表 ===\n國際條碼,商品品名,商品單價,初始庫存,截止累計銷售量,截止累計補貨量,當前剩餘庫存,安全庫存水位,安全預警狀態\n";
