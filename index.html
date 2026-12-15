@@ -235,6 +235,7 @@
         .stock-scroll .sc0 { position:sticky; left:0; z-index:2; background:#fffbea; min-width:150px; max-width:150px; width:150px; text-align:center; }
         .stock-scroll thead .sc0 { z-index:5; background:#f2f2f2; }
         .stock-scroll.reorder .sc1 { left:150px; } .stock-scroll.reorder .sc2 { left:260px; } .stock-scroll.reorder .sc3 { left:460px; }
+        .dadj { color:#b45309; font-weight:bold; font-size:12px; }
         .reorder-btn { width:auto; padding:2px 6px; font-size:12px; margin:0 1px; border-radius:4px; background:#3498db; }
         .stock-scroll td.num, .stock-scroll td.daycell { text-align:center; }
         .stock-scroll td.daycell { min-width:62px; line-height:1.35; }
@@ -658,6 +659,24 @@
                 </div>
                 <div id="backendGoodsList" style="max-height:200px; overflow-y:auto; border-top:1px solid #ccc; padding-top:10px;"></div>
 
+                <div id="stockAdjustZone" style="display:none; margin-top:20px; background:#f0fdf4; border:2px dashed #16a34a; border-radius:6px; padding:15px;">
+                    <h4 style="color:#166534; margin:0 0 6px 0;">📦 庫存調整（需具備「庫存調整」權限）</h4>
+                    <p style="font-size:12px; color:#14532d; margin:0 0 10px 0;">用於「商品沒有賣出、也不是正式進貨」的庫存變動：免費展示、贈送、報廢、遺失，以及盤點發現的盈虧。<strong>調整不計入營收與銷售件數</strong>，只會改變庫存，並獨立顯示在盤點中心的「調整」欄。正式進貨仍請在「周邊登記」登記。</p>
+                    <div class="form-row" style="align-items:flex-end;">
+                        <div style="flex:1;"><label>營運日期</label><input type="date" id="adjDate"></div>
+                        <div style="flex:2;"><label>商品</label><select id="adjGoods"></select></div>
+                        <div style="flex:1;"><label>類別</label><select id="adjCategory" onchange="onAdjCategoryChange()"><option value="免費展示">免費展示</option><option value="贈送">贈送</option><option value="報廢">報廢</option><option value="遺失">遺失</option><option value="盤點差異">盤點差異</option></select></div>
+                        <div id="adjDirWrap" style="flex:1; display:none;"><label>盤點結果</label><select id="adjDir"><option value="-1">少了（減少庫存）</option><option value="1">多了（增加庫存）</option></select></div>
+                        <div style="flex:1;"><label>數量（正整數）</label><input type="number" id="adjQty" min="1" step="1" placeholder="1"></div>
+                    </div>
+                    <div class="form-row" style="align-items:flex-end; margin-top:8px;">
+                        <div style="flex:1;"><label>填寫人姓名 (必填)</label><input type="text" id="adjUser" placeholder="請填寫姓名"></div>
+                        <div style="flex:2;"><label>理由與備註 (必填)</label><input type="text" id="adjReason" placeholder="例如：12/20 門口展示用，不出售"></div>
+                        <button onclick="submitStockAdjust()" style="flex:1; background:#16a34a;">✅ 登記調整</button>
+                    </div>
+                    <div style="font-size:12px; color:#555; margin-top:6px;">※ 免費展示、贈送、報廢、遺失只會「減少」庫存；只有「盤點差異」可以選擇增加。登記錯誤請通知最高管理者刪除後重新登記。</div>
+                </div>
+
                 <div id="discountAdminZone" style="display:none; margin-top:20px; background:#fff7ed; border:2px dashed #f59e0b; border-radius:6px; padding:15px;">
                     <h4 style="color:#b45309; margin:0 0 6px 0;">🏷️ 周邊商品折扣修改（需具備「周邊商品折扣修改」權限）</h4>
                     <p style="font-size:12px; color:#92400e; margin:0 0 10px 0;">新增後，前台「周邊登記」與「✍️ 修改紀錄」的折扣選單會同步出現（全店各台電腦自動同步）。「無打折 (1.0)」固定保留、不可刪除。刪除某個折扣只會讓它不再出現在選單，已登記的歷史紀錄不受影響。</p>
@@ -718,6 +737,7 @@
                             <th>歷史紀錄<br>編輯</th>
                             <th>周邊商品<br>折扣修改</th>
                             <th>假日日期<br>維護</th>
+                            <th>庫存<br>調整</th>
                         </tr></thead>
                         <tbody id="permMatrixBody"></tbody>
                     </table>
@@ -931,6 +951,7 @@
                         <label class="chk"><input type="checkbox" id="stockShowAll" onchange="renderStockView()"> 顯示區間內無異動的商品</label>
                         <button id="btnStockReorder" onclick="toggleStockReorder()" style="background:#7f8c8d; margin-left:auto;">↕️ 調整順序</button>
                         <button onclick="exportStockMatrix()" style="background:var(--success-color);">📥 匯出 CSV</button>
+                        <button onclick="exportAdjustments()" style="background:#16a34a;">📥 匯出調整明細</button>
                     </div>
                     <div id="stockSummaryHint" style="font-size:12px; color:#718096; margin:0 0 6px 2px;"></div>
                     <div class="stock-scroll" id="stockScrollBox">
@@ -947,7 +968,7 @@
 </div>
 
 <script>
-const APP_VERSION = "v88"; // 🎯 版本號只需改這一行，分頁標題與畫面標題列的小字會一起更新
+const APP_VERSION = "v89"; // 🎯 版本號只需改這一行，分頁標題與畫面標題列的小字會一起更新
 document.title = `VOLARE 智慧雲端安全營運系統 ${APP_VERSION}`; document.getElementById('appVersionTag').innerText = APP_VERSION;
 const CLOUD_DB_URL = "https://script.google.com/macros/s/AKfycbxQ6ftQdBt7kBiVNx9U-zRXiDG8i1FVn4gSnvYpdDD0GUjDAvh5892Sn43yJC3jMZBS/exec";
 
@@ -1011,7 +1032,8 @@ const PERMISSION_DEFS = [
     { key: 'overrideImport', label: '整天覆蓋匯入' },
     { key: 'historyEdit', label: '歷史紀錄編輯' },
     { key: 'discountAdmin', label: '周邊商品折扣修改' },
-    { key: 'holidayAdmin', label: '假日日期維護' }
+    { key: 'holidayAdmin', label: '假日日期維護' },
+    { key: 'stockAdjust', label: '庫存調整' }
 ];
 let staffPermissions = JSON.parse(localStorage.getItem('volare_staff_permissions_v1')) || {};
 const DISCOUNT_MIN = 0.10, DISCOUNT_MAX = 0.99;
@@ -1550,6 +1572,7 @@ function submitChangeMyPassword() {
 }
 
 function initStaticDropdowns() {
+    try { renderStockAdjustAdmin(); } catch (e) {}
     const hourSelect = document.getElementById('timeHour'); hourSelect.innerHTML = '';
     for(let i=10; i<=23; i++) { let hStr = i < 10 ? '0' + i : i; hourSelect.innerHTML += `<option value="${hStr}">${hStr} 點</option>`; }
     const progSelect = document.getElementById('ticketProgram'); progSelect.innerHTML = '';
@@ -1736,7 +1759,7 @@ function applyPermissionVisibility() {
         if (ok) { el.style.borderTop = first ? 'none' : '1px solid #fca5a5'; el.style.marginTop = first ? '0' : '14px'; el.style.paddingTop = first ? '0' : '14px'; first = false; anyVisible = true; }
     });
     document.getElementById('masterClearDataZone').style.display = anyVisible ? 'block' : 'none';
-    renderDiscountAdmin(); renderHolidayAdmin();
+    renderDiscountAdmin(); renderHolidayAdmin(); renderStockAdjustAdmin();
 }
 
 function persistDiscounts() { localStorage.setItem('volare_discount_options_v1', JSON.stringify(discountOptions)); localStorage.setItem('volare_deleted_discounts', JSON.stringify(deletedDiscountKeys)); }
@@ -1891,7 +1914,7 @@ function addGoodsSale() {
 
 function checkAndWarnSafetyStock(barcode, incomingQty) {
     if (incomingQty >= 0) return; let salesNeeded = Math.abs(incomingQty); let totalSoldBefore = 0; let totalRestockedBefore = 0;
-    for(let d in systemStorage) { if(systemStorage[d].goods) { systemStorage[d].goods.forEach(g => { if(g.barcode === barcode) { if (g.qty < 0) totalSoldBefore += Math.abs(g.qty); else if (g.qty > 0) totalRestockedBefore += g.qty; } }); } }
+    for(let d in systemStorage) { if(systemStorage[d].goods) { systemStorage[d].goods.forEach(g => { if(g.barcode === barcode) { if (isAdjust(g)) totalRestockedBefore += g.qty; else if (g.qty < 0) totalSoldBefore += Math.abs(g.qty); else if (g.qty > 0) totalRestockedBefore += g.qty; } }); } }
     let item = goodsDatabase[barcode]; let expectedStock = item.initStock - (totalSoldBefore + salesNeeded) + totalRestockedBefore; if (expectedStock < item.safetyStock) showMsg('【提醒】', `🚨 庫警：商品【${item.name}】預估庫存將降至 ${expectedStock} 件！`);
 }
 
@@ -2227,7 +2250,7 @@ function triggerStockQuery(silent) {
 function computeStockMatrix(start, end, showAll) {
     let allDates = Object.keys(systemStorage).sort();
     let barcodes = getGoodsKeys();
-    let opening = {}, daily = {}; // daily[barcode][date] = { sold, restock }
+    let opening = {}, daily = {}; // daily[barcode][date] = { sold, restock, adjust(有正負) }
     barcodes.forEach(bc => { opening[bc] = goodsDatabase[bc].initStock || 0; daily[bc] = {}; });
     allDates.forEach(d => {
         let goods = systemStorage[d] && systemStorage[d].goods; if (!goods) return;
@@ -2236,21 +2259,22 @@ function computeStockMatrix(start, end, showAll) {
             let bc = g.barcode; let q = parseInt(g.qty) || 0;
             if (d < start) { opening[bc] += q; }
             else if (d <= end) {
-                if (!daily[bc][d]) daily[bc][d] = { sold: 0, restock: 0 };
-                if (q < 0) daily[bc][d].sold += Math.abs(q); else if (q > 0) daily[bc][d].restock += q;
+                if (!daily[bc][d]) daily[bc][d] = { sold: 0, restock: 0, adjust: 0 };
+                if (isAdjust(g)) daily[bc][d].adjust += q;
+                else if (q < 0) daily[bc][d].sold += Math.abs(q); else if (q > 0) daily[bc][d].restock += q;
             }
         });
     });
     let rows = [];
     barcodes.forEach(bc => {
-        let item = goodsDatabase[bc]; let dayMap = daily[bc]; let moved = Object.keys(dayMap).filter(d => dayMap[d].sold > 0 || dayMap[d].restock > 0);
+        let item = goodsDatabase[bc]; let dayMap = daily[bc]; let moved = Object.keys(dayMap).filter(d => dayMap[d].sold > 0 || dayMap[d].restock > 0 || dayMap[d].adjust !== 0);
         if (moved.length === 0 && !showAll) return;
-        let sumSold = 0, sumRestock = 0; moved.forEach(d => { sumSold += dayMap[d].sold; sumRestock += dayMap[d].restock; });
-        let endStock = opening[bc] - sumSold + sumRestock;
-        rows.push({ barcode: bc, name: item.name, price: item.price, initStock: item.initStock, safetyStock: item.safetyStock, opening: opening[bc], dayMap: dayMap, sumSold: sumSold, sumRestock: sumRestock, endStock: endStock });
+        let sumSold = 0, sumRestock = 0, sumAdjust = 0; moved.forEach(d => { sumSold += dayMap[d].sold; sumRestock += dayMap[d].restock; sumAdjust += dayMap[d].adjust; });
+        let endStock = opening[bc] - sumSold + sumRestock + sumAdjust;
+        rows.push({ barcode: bc, name: item.name, price: item.price, initStock: item.initStock, safetyStock: item.safetyStock, opening: opening[bc], dayMap: dayMap, sumSold: sumSold, sumRestock: sumRestock, sumAdjust: sumAdjust, endStock: endStock });
     });
     // 只保留「顯示中的商品」有異動的日期（沒有任何異動的日子整欄不出現）
-    let dateSet = {}; rows.forEach(r => { for (let d in r.dayMap) { if (r.dayMap[d].sold > 0 || r.dayMap[d].restock > 0) dateSet[d] = true; } });
+    let dateSet = {}; rows.forEach(r => { for (let d in r.dayMap) { if (r.dayMap[d].sold > 0 || r.dayMap[d].restock > 0 || r.dayMap[d].adjust !== 0) dateSet[d] = true; } });
     let dates = Object.keys(dateSet).sort();
     let hiddenCount = barcodes.length - rows.length;
     return { dates: dates, rows: rows, hiddenCount: hiddenCount, total: barcodes.length };
@@ -2273,10 +2297,10 @@ function renderStockView() {
 
     let h = `<tr>${stockReorderMode ? '<th class="sc0">順序調整</th>' : ''}<th class="sc1">國際條碼</th><th class="sc2">商品品名</th><th class="sc3">商品單價</th><th>初始庫存</th><th>期初庫存<br><small>(${start} 前)</small></th>`;
     m.dates.forEach(d => { h += stockDateHeader(d, spansYears); });
-    h += `<th>區間售出合計</th><th>區間補貨合計</th><th>期末庫存<br><small>(${end})</small></th><th>安全庫存</th><th>安全狀態</th></tr>`;
+    h += `<th>區間售出合計</th><th>區間補貨合計</th><th>區間調整合計</th><th>期末庫存<br><small>(${end})</small></th><th>安全庫存</th><th>安全狀態</th></tr>`;
     head.innerHTML = h;
 
-    let colCount = 5 + m.dates.length + 5 + (stockReorderMode ? 1 : 0);
+    let colCount = 5 + m.dates.length + 6 + (stockReorderMode ? 1 : 0);
     if (m.rows.length === 0) {
         body.innerHTML = `<tr><td colspan="${colCount}" style="text-align:center; padding:30px; color:#718096;">此區間（${start} ～ ${end}）內所有周邊商品皆無進出貨異動。<br>如需查看全部商品的庫存，請勾選上方「顯示區間內無異動的商品」。</td></tr>`;
     } else {
@@ -2290,9 +2314,10 @@ function renderStockView() {
                 let c = r.dayMap[d]; let cell = '';
                 if (c && c.sold > 0) cell += `<div class="dsold">-${c.sold}</div>`;
                 if (c && c.restock > 0) cell += `<div class="drestock">+${c.restock}</div>`;
+                if (c && c.adjust !== 0) cell += `<div class="dadj" title="庫存調整（不計營收）">調${c.adjust > 0 ? '+' : ''}${c.adjust}</div>`;
                 out += `<td class="daycell">${cell}</td>`;
             });
-            out += `<td class="num col-sum" style="color:#d32f2f;">${r.sumSold ? '-' + r.sumSold : 0}</td><td class="num col-sum" style="color:#2b6cb0;">${r.sumRestock ? '+' + r.sumRestock : 0}</td>`;
+            out += `<td class="num col-sum" style="color:#d32f2f;">${r.sumSold ? '-' + r.sumSold : 0}</td><td class="num col-sum" style="color:#2b6cb0;">${r.sumRestock ? '+' + r.sumRestock : 0}</td><td class="num col-sum" style="color:#b45309;">${r.sumAdjust ? (r.sumAdjust > 0 ? '+' : '') + r.sumAdjust : 0}</td>`;
             out += `<td class="num col-end ${isAlert ? 'stock-alert' : ''}">${r.endStock}</td><td class="num">${r.safetyStock}</td><td ${isAlert ? 'class="stock-alert"' : ''}>${isAlert ? '❌ 庫存不足' : '✅ 庫存安全'}</td></tr>`;
         });
         body.innerHTML = out;
@@ -2310,11 +2335,11 @@ function exportStockMatrix() {
     let lines = [];
     lines.push(['VOLARE 周邊進銷存盤點表', '查詢區間:', `${start} 至 ${end}`].map(csvEscape).join(','));
     lines.push('');
-    lines.push(['國際條碼', '商品品名', '商品單價', '初始庫存', `期初庫存(${start}前)`].concat(m.dates, ['區間售出合計', '區間補貨合計', `期末庫存(${end})`, '安全庫存', '安全狀態']).map(csvEscape).join(','));
+    lines.push(['國際條碼', '商品品名', '商品單價', '初始庫存', `期初庫存(${start}前)`].concat(m.dates, ['區間售出合計', '區間補貨合計', '區間調整合計', `期末庫存(${end})`, '安全庫存', '安全狀態']).map(csvEscape).join(','));
     m.rows.forEach(r => {
         let cells = [r.barcode, r.name, r.price, r.initStock, r.opening];
-        m.dates.forEach(d => { let c = r.dayMap[d]; let parts = []; if (c && c.sold > 0) parts.push('-' + c.sold); if (c && c.restock > 0) parts.push('+' + c.restock); cells.push(parts.join(' / ')); });
-        cells.push(r.sumSold ? -r.sumSold : 0, r.sumRestock ? r.sumRestock : 0, r.endStock, r.safetyStock, r.endStock < r.safetyStock ? '庫存不足' : '庫存安全');
+        m.dates.forEach(d => { let c = r.dayMap[d]; let parts = []; if (c && c.sold > 0) parts.push('-' + c.sold); if (c && c.restock > 0) parts.push('+' + c.restock); if (c && c.adjust !== 0) parts.push('調' + (c.adjust > 0 ? '+' : '') + c.adjust); cells.push(parts.join(' / ')); });
+        cells.push(r.sumSold ? -r.sumSold : 0, r.sumRestock ? r.sumRestock : 0, r.sumAdjust || 0, r.endStock, r.safetyStock, r.endStock < r.safetyStock ? '庫存不足' : '庫存安全');
         lines.push(cells.map(csvEscape).join(','));
     });
     let blob = new Blob(["﻿" + lines.join("\n")], { type: 'text/csv;charset=utf-8;' }); let link = document.createElement("a"); link.href = URL.createObjectURL(blob);
@@ -2341,7 +2366,7 @@ function loadDateData() {
                 rTicketTypeMap[x.type] = (rTicketTypeMap[x.type] || 0) + x.qty; rProgramPeopleMap[x.program] = (rProgramPeopleMap[x.program] || 0) + actualExperiences;
             });
         }
-        if(systemStorage[date].goods) { systemStorage[date].goods.forEach(y => { if(y.qty < 0) { let realSoldAmount = Math.round(y.price * Math.abs(y.qty) * y.discount); gSum += realSoldAmount; rGoodsMap[y.name] = (rGoodsMap[y.name] || 0) + Math.abs(y.qty); } }); }
+        if(systemStorage[date].goods) { systemStorage[date].goods.forEach(y => { if(y.qty < 0 && !isAdjust(y)) { let realSoldAmount = Math.round(y.price * Math.abs(y.qty) * y.discount); gSum += realSoldAmount; rGoodsMap[y.name] = (rGoodsMap[y.name] || 0) + Math.abs(y.qty); } }); }
     }
     document.getElementById('dayTicketSum').innerText = `$ ${tSum.toLocaleString()} (${tPeople} 人次)`; document.getElementById('dayGoodsSum').innerText = `$ ${gSum.toLocaleString()}`; document.getElementById('dayTotalSum').innerText = `$ ${(tSum + gSum).toLocaleString()}`;
 
@@ -2380,10 +2405,10 @@ function loadDateData() {
             }
             if(systemStorage[date].goods) {
                 systemStorage[date].goods.forEach(item => {
-                    let subtotal = item.qty < 0 ? Math.round(item.price * Math.abs(item.qty) * item.discount) : 0; let clockHtml = item.timestamp ? `<span style="color:#7f8c8d; font-family:monospace;">[${item.timestamp}]</span>` : `<span style="color:#cbd5e0;">--</span>`;
-                    let vendorName = (item.memberId === "--" || !vendorDatabase[item.memberId]) ? "無" : `${item.memberId} [${vendorDatabase[item.memberId]}]`; let authText = item.discount !== 1.0 ? `原因:${item.discountReason} (人:${item.discountAuthUser})` : '--';
+                    let adjRec = isAdjust(item); let subtotal = (item.qty < 0 && !adjRec) ? Math.round(item.price * Math.abs(item.qty) * item.discount) : 0; let clockHtml = item.timestamp ? `<span style="color:#7f8c8d; font-family:monospace;">[${item.timestamp}]</span>` : `<span style="color:#cbd5e0;">--</span>`;
+                    let vendorName = (item.memberId === "--" || !vendorDatabase[item.memberId]) ? "無" : `${item.memberId} [${vendorDatabase[item.memberId]}]`; let authText = adjRec ? `調整：${escHtml(item.adjustReason || '')} (人:${escHtml(item.adjustUser || '')})` : (item.discount !== 1.0 ? `原因:${item.discountReason} (人:${item.discountAuthUser})` : '--');
                     let auditLogHtml = auditRowsHtml(item, 11);
-                    goodsBody.innerHTML += `<tr ${item.audit ? 'class="modified-row"':''}><td>${clockHtml}</td><td>${item.barcode}</td><td>${item.name}</td><td>${item.qty < 0 ? "<span style='color:red;'>🔴 售出</span>":"<span style='color:green;'>🟢 進貨</span>"}</td><td>$ ${item.price}</td><td>${item.qty}</td><td>${item.discount}</td><td><strong>$ ${subtotal.toLocaleString()}</strong></td><td style="color:#2b6cb0; font-weight:bold;">${vendorName}</td><td style="color:#8a6d3b; font-size:11px;">${authText}</td><td><button class="btn-sm btn-accent" onclick="openEditModal('Goods', '${item.id}', '${date}')">✍️ 修改</button>${currentOperatorName === 'amy_chung@brogentglobal.com' ? `<button class="btn-sm btn-accent" style="margin-top:4px; background:#7f1d1d;" onclick="deleteSingleRecord('Goods', '${item.id}', '${date}')">🗑️ 刪除</button>` : ''}</td></tr>${auditLogHtml}`;
+                    goodsBody.innerHTML += `<tr ${item.audit ? 'class="modified-row"':''}><td>${clockHtml}</td><td>${item.barcode}</td><td>${item.name}</td><td>${adjRec ? `<span style='color:#b45309;'>🟠 調整（${escHtml(item.category || '')}）</span>` : (item.qty < 0 ? "<span style='color:red;'>🔴 售出</span>":"<span style='color:green;'>🟢 進貨</span>")}</td><td>$ ${item.price}</td><td>${item.qty}</td><td>${adjRec ? '--' : item.discount}</td><td><strong>$ ${subtotal.toLocaleString()}</strong></td><td style="color:#2b6cb0; font-weight:bold;">${vendorName}</td><td style="color:#8a6d3b; font-size:11px;">${authText}</td><td>${adjRec ? '<span style="font-size:11px; color:#999;">調整紀錄不可修改</span>' : `<button class="btn-sm btn-accent" onclick="openEditModal('Goods', '${item.id}', '${date}')">✍️ 修改</button>`}${currentOperatorName === 'amy_chung@brogentglobal.com' ? `<button class="btn-sm btn-accent" style="margin-top:4px; background:#7f1d1d;" onclick="deleteSingleRecord('Goods', '${item.id}', '${date}')">🗑️ 刪除</button>` : ''}</td></tr>${auditLogHtml}`;
                 });
             }
         }
@@ -2397,7 +2422,7 @@ function loadDateData() {
         renderStockView();
     } else if (currentView === 'Month') {
         let monthBody = document.getElementById('monthTableBody'); monthBody.innerHTML = ''; let allDates = Object.keys(systemStorage).sort(); let filteredDates = allDates.filter(d => d >= rangeQueryStart && d <= rangeQueryEnd); if(filteredDates.length === 0) monthBody.innerHTML = `<tr><td colspan="5" style="text-align:center;">此選取查詢區間內目前尚無營業數據</td></tr>`;
-        filteredDates.forEach(d => { let dT = 0, dP = 0, dG = 0; if(systemStorage[d].tickets) systemStorage[d].tickets.forEach(x => { dT += x.amount; dP += (x.people !== undefined ? x.people : calculateTicketPeople(x.type, x.qty)); }); if(systemStorage[d].goods) systemStorage[d].goods.forEach(y => { if(y.qty < 0) dG += Math.round(y.price * Math.abs(y.qty) * y.discount); }); monthBody.innerHTML += `<tr><td><strong>${d}</strong></td><td>$ ${dT.toLocaleString()}</td><td>${dP} 人次</td><td>$ ${dG.toLocaleString()}</td><td><strong>$ ${(dT + dG).toLocaleString()}</strong></td></tr>`; });
+        filteredDates.forEach(d => { let dT = 0, dP = 0, dG = 0; if(systemStorage[d].tickets) systemStorage[d].tickets.forEach(x => { dT += x.amount; dP += (x.people !== undefined ? x.people : calculateTicketPeople(x.type, x.qty)); }); if(systemStorage[d].goods) systemStorage[d].goods.forEach(y => { if(y.qty < 0 && !isAdjust(y)) dG += Math.round(y.price * Math.abs(y.qty) * y.discount); }); monthBody.innerHTML += `<tr><td><strong>${d}</strong></td><td>$ ${dT.toLocaleString()}</td><td>${dP} 人次</td><td>$ ${dG.toLocaleString()}</td><td><strong>$ ${(dT + dG).toLocaleString()}</strong></td></tr>`; });
     }
 }
 
@@ -2448,6 +2473,51 @@ function deleteSingleRecord(type, id, itemDate) {
             showMsg('【提醒】', `🗑️ 紀錄已永久刪除！`);
         }
     });
+}
+
+// 🎯 v89：庫存調整（非銷售的庫存變動）。存在 goods 陣列裡，用 kind:'adjust' 標記，所以同步、刪除、備份沿用既有機制；
+// 所有「營收／銷售件數」的計算都要略過 kind==='adjust'，只有庫存計算會把它算進去（以獨立的「調整」欄呈現）。
+function isAdjust(g) { return g && g.kind === 'adjust'; }
+function canAdjustStock() { return hasPermission(currentOperatorName, 'stockAdjust'); }
+function renderStockAdjustAdmin() {
+    let zone = document.getElementById('stockAdjustZone'); if (!zone) return;
+    let ok = canAdjustStock(); zone.style.display = ok ? 'block' : 'none'; if (!ok) return;
+    let sel = document.getElementById('adjGoods'); let cur = sel.value;
+    sel.innerHTML = getGoodsKeys().map(bc => `<option value="${escHtml(bc)}">${escHtml(goodsDatabase[bc].name)}</option>`).join(''); if (cur && goodsDatabase[cur]) sel.value = cur;
+    if (!document.getElementById('adjDate').value) document.getElementById('adjDate').value = getLocalDateString(new Date());
+    onAdjCategoryChange();
+}
+function onAdjCategoryChange() { document.getElementById('adjDirWrap').style.display = document.getElementById('adjCategory').value === '盤點差異' ? 'block' : 'none'; }
+function submitStockAdjust() {
+    if (!canAdjustStock()) { showMsg('【提醒】', "🔒 您的帳號沒有「庫存調整」的權限！"); return; }
+    let date = document.getElementById('adjDate').value; let bc = document.getElementById('adjGoods').value; let cat = document.getElementById('adjCategory').value;
+    let n = parseInt(document.getElementById('adjQty').value); let user = document.getElementById('adjUser').value.trim(); let reason = document.getElementById('adjReason').value.trim();
+    if (!date) { showMsg('【提醒】', "請選擇營運日期！"); return; }
+    if (date > getLocalDateString(new Date())) { showMsg('【提醒】', "庫存調整不能登記在未來的日期！"); return; }
+    if (!canEditDate(date)) { showMsg('【提醒】', "🔒 過去日期的調整，需要同時具備「歷史紀錄編輯」權限！"); return; }
+    if (!bc || !goodsDatabase[bc]) { showMsg('【提醒】', "請選擇商品！"); return; }
+    if (isNaN(n) || n < 1) { showMsg('【提醒】', "數量請輸入大於 0 的整數！"); return; }
+    if (!user || !reason) { showMsg('【提醒】', "填寫人與理由為必填！"); return; }
+    let sign = cat === '盤點差異' ? parseInt(document.getElementById('adjDir').value) : -1; let qty = sign * n;
+    if (qty < 0) checkAndWarnSafetyStock(bc, qty);
+    initDateKey(date); let clockStr = new Date().toTimeString().split(' ')[0];
+    systemStorage[date].goods.push({ id: 'G_' + Date.now(), kind: 'adjust', category: cat, timestamp: clockStr, barcode: bc, name: goodsDatabase[bc].name, price: goodsDatabase[bc].price, qty: qty, discount: 1.0, discountReason: '', discountAuthUser: '', memberId: '--', adjustUser: user, adjustReason: reason, adjustBy: currentOperatorName, audit: null, lastModified: Date.now() });
+    pushLog(`庫存調整：${date} ${goodsDatabase[bc].name} ${qty > 0 ? '+' : ''}${qty}（${cat}），理由：${reason}`);
+    document.getElementById('adjQty').value = ''; document.getElementById('adjReason').value = '';
+    saveAndRender(); showMsg('【提醒】', `📦 已登記：${goodsDatabase[bc].name} ${qty > 0 ? '+' : ''}${qty}（${cat}）。此調整不計入營收。`);
+}
+function exportAdjustments() {
+    ensureStockDefaults(); let start = stockRangeStart || document.getElementById('stockStart').value; let end = stockRangeEnd || document.getElementById('stockEnd').value;
+    let lines = [['VOLARE 庫存調整明細', '查詢區間:', `${start} 至 ${end}`].map(csvEscape).join(','), ''];
+    lines.push(['日期', '時間', '國際條碼', '商品品名', '類別', '調整數量', '商品單價', '減少件數以售價估算金額', '填寫人', '登入帳號', '理由與備註'].map(csvEscape).join(','));
+    let n = 0, sumBy = {};
+    Object.keys(systemStorage).sort().forEach(d => { if (d < start || d > end) return; ((systemStorage[d] && systemStorage[d].goods) || []).forEach(g => {
+        if (!isAdjust(g)) return; n++; let est = g.qty < 0 ? Math.abs(g.qty) * g.price : 0; sumBy[g.category] = (sumBy[g.category] || 0) + g.qty;
+        lines.push([d, g.timestamp || '--', g.barcode, g.name, g.category, g.qty, g.price, est, g.adjustUser || '--', g.adjustBy || '--', g.adjustReason || '--'].map(csvEscape).join(',')); }); });
+    if (n === 0) { showMsg('【提醒】', '此區間沒有庫存調整紀錄。'); return; }
+    lines.push(''); lines.push(['各類別調整數量合計'].map(csvEscape).join(',')); Object.keys(sumBy).forEach(k => lines.push([k, sumBy[k]].map(csvEscape).join(',')));
+    let blob = new Blob(["﻿" + lines.join("\n")], { type: 'text/csv;charset=utf-8;' }); let link = document.createElement("a"); link.href = URL.createObjectURL(blob);
+    link.setAttribute("download", `VOLARE_庫存調整明細_${start}_至_${end}.csv`); document.body.appendChild(link); link.click(); document.body.removeChild(link);
 }
 
 // 🎯 v88：修改歷史。每次修改「新增一筆」到 rec.auditLog，不再覆蓋；rec.audit 保留最新一筆，相容舊版畫面與報表。
@@ -2632,13 +2702,13 @@ function exportRangeData() {
     let allComps = new Set([...Object.keys(weekdayStats), ...Object.keys(weekendStats)]);
     allComps.forEach(c => { let wd = weekdayStats[c] || 0; let we = weekendStats[c] || 0; let wdRatio = weekdayTotal > 0 ? (wd / weekdayTotal * 100).toFixed(1) + '%' : '0%'; let weRatio = weekendTotal > 0 ? (we / weekendTotal * 100).toFixed(1) + '%' : '0%'; csvContent += `${c},${wd},${wdRatio},${we},${weRatio}\n`; });
     csvContent += "\n=== 🛍️ 周邊商品銷售流水變動明細 ===\n營業日期,輸入時間,國際條碼,商品品名,變動類型,固定單價,變動數量,使用折扣,實收總價,會員編號/廠商代碼,特殊折扣說明與填寫人,內部審計改單簽核\n";
-    allDates.forEach(d => { if(d >= start && d <= end && systemStorage[d] && systemStorage[d].goods) { systemStorage[d].goods.forEach(g => { let subtotal = g.qty < 0 ? Math.round(g.price * Math.abs(g.qty) * g.discount) : 0; csvContent += `${d},${g.timestamp || '--'},${g.barcode},${g.name},${g.qty < 0 ? "售出" : "進貨"},${g.price},${g.qty},${g.discount},${subtotal},${g.memberId || '--'},${g.discount !== 1.0 ? `原因:${g.discountReason} 簽名:${g.discountAuthUser}` : '無折扣'},${auditCsvText(g)}\n`; }); } });
+    allDates.forEach(d => { if(d >= start && d <= end && systemStorage[d] && systemStorage[d].goods) { systemStorage[d].goods.forEach(g => { let adj = isAdjust(g); let subtotal = (g.qty < 0 && !adj) ? Math.round(g.price * Math.abs(g.qty) * g.discount) : 0; csvContent += `${d},${g.timestamp || '--'},${g.barcode},${g.name},${adj ? '調整-' + g.category : (g.qty < 0 ? "售出" : "進貨")},${g.price},${g.qty},${adj ? '--' : g.discount},${subtotal},${g.memberId || '--'},${adj ? `調整 填寫人:${g.adjustUser} 理由:${String(g.adjustReason || '').replace(/[,\r\n]/g, '，')}` : (g.discount !== 1.0 ? `原因:${g.discountReason} 簽名:${g.discountAuthUser}` : '無折扣')},${auditCsvText(g)}\n`; }); } });
     csvContent += "\n=== 📊 每日營業加總日報 ===\n營運日期,票務總收入,總售出人次,周邊總淨營收,當日總營業額\n";
-    allDates.forEach(d => { if(d >= start && d <= end && systemStorage[d]) { let dT = 0, dP = 0, dG = 0; if(systemStorage[d].tickets) systemStorage[d].tickets.forEach(x => { dT += x.amount; dP += (x.people !== undefined ? x.people : calculateTicketPeople(x.type, x.qty)); }); if(systemStorage[d].goods) systemStorage[d].goods.forEach(y => { if(y.qty < 0) dG += Math.round(y.price * Math.abs(y.qty) * y.discount); }); csvContent += `${d},${dT},${dP},${dG},${dT + dG}\n`; } });
-    csvContent += "\n=== 📦 周邊商品截止此區間總匯盤點表 ===\n國際條碼,商品品名,商品單價,初始庫存,截止累計銷售量,截止累計補貨量,當前剩餘庫存,安全庫存水位,安全預警狀態\n";
-    let rangeGoodsSales = {}; let rangeGoodsRestock = {};
-    allDates.forEach(d => { if(d <= end && systemStorage[d] && systemStorage[d].goods) { systemStorage[d].goods.forEach(item => { if(item.qty < 0) { if(!rangeGoodsSales[item.barcode]) rangeGoodsSales[item.barcode] = 0; rangeGoodsSales[item.barcode] += Math.abs(item.qty); } else if(item.qty > 0) { if(!rangeGoodsRestock[item.barcode]) rangeGoodsRestock[item.barcode] = 0; rangeGoodsRestock[item.barcode] += item.qty; } }); } });
-    for(let barcode in goodsDatabase) { let item = goodsDatabase[barcode]; let soldQty = rangeGoodsSales[barcode] || 0; let restockQty = rangeGoodsRestock[barcode] || 0; let remain = item.initStock - soldQty + restockQty; csvContent += `${barcode},${item.name},${item.price},${item.initStock},${soldQty},${restockQty},${remain},${item.safetyStock},${remain < item.safetyStock ? "庫存不足" : "庫存安全"}\n`; }
+    allDates.forEach(d => { if(d >= start && d <= end && systemStorage[d]) { let dT = 0, dP = 0, dG = 0; if(systemStorage[d].tickets) systemStorage[d].tickets.forEach(x => { dT += x.amount; dP += (x.people !== undefined ? x.people : calculateTicketPeople(x.type, x.qty)); }); if(systemStorage[d].goods) systemStorage[d].goods.forEach(y => { if(y.qty < 0 && !isAdjust(y)) dG += Math.round(y.price * Math.abs(y.qty) * y.discount); }); csvContent += `${d},${dT},${dP},${dG},${dT + dG}\n`; } });
+    csvContent += "\n=== 📦 周邊商品截止此區間總匯盤點表 ===\n國際條碼,商品品名,商品單價,初始庫存,截止累計銷售量,截止累計補貨量,截止累計調整量,當前剩餘庫存,安全庫存水位,安全預警狀態\n";
+    let rangeGoodsSales = {}; let rangeGoodsRestock = {}; let rangeGoodsAdjust = {};
+    allDates.forEach(d => { if(d <= end && systemStorage[d] && systemStorage[d].goods) { systemStorage[d].goods.forEach(item => { if (isAdjust(item)) { rangeGoodsAdjust[item.barcode] = (rangeGoodsAdjust[item.barcode] || 0) + item.qty; } else if(item.qty < 0) { if(!rangeGoodsSales[item.barcode]) rangeGoodsSales[item.barcode] = 0; rangeGoodsSales[item.barcode] += Math.abs(item.qty); } else if(item.qty > 0) { if(!rangeGoodsRestock[item.barcode]) rangeGoodsRestock[item.barcode] = 0; rangeGoodsRestock[item.barcode] += item.qty; } }); } });
+    for(let barcode in goodsDatabase) { let item = goodsDatabase[barcode]; let soldQty = rangeGoodsSales[barcode] || 0; let restockQty = rangeGoodsRestock[barcode] || 0; let adjQty = rangeGoodsAdjust[barcode] || 0; let remain = item.initStock - soldQty + restockQty + adjQty; csvContent += `${barcode},${item.name},${item.price},${item.initStock},${soldQty},${restockQty},${adjQty},${remain},${item.safetyStock},${remain < item.safetyStock ? "庫存不足" : "庫存安全"}\n`; }
     let blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' }); let link = document.createElement("a"); link.href = URL.createObjectURL(blob);
     link.setAttribute("download", `VOLARE_整合營運總匯報表_${start}_至_${end}.csv`); document.body.appendChild(link); link.click(); document.body.removeChild(link);
 }
